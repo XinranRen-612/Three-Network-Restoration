@@ -1,227 +1,103 @@
-"""单独输出矢量图与 600 dpi PNG。总图集另含图号及图题。"""
+"""Render the four manuscript figures directly from verified tables."""
 from pathlib import Path
 import pandas as pd
+import matplotlib as mpl
+mpl.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
-from matplotlib import font_manager
-import networkx as nx
-import network as n
-import disaster as d
-from recovery import roads,t,p,tree,ties,lines,term,stations
-
-out=Path('figures')
-out.mkdir(exist_ok=True)
-font=next(f for f in ['Noto Sans CJK JP','Microsoft YaHei','SimHei','PingFang SC'] if f in font_manager.get_font_names())
-plt.rcParams.update({'font.family':font,'font.size':8,'axes.spines.top':False,
- 'axes.spines.right':False,'axes.linewidth':.65,'lines.linewidth':1,'axes.unicode_minus':False})
-black,blue,orange,green='#252c36','#1564a2','#c55415','#007661'
-colors=[black,blue,orange,green]
-book=PdfPages(out/'四种复电策略图集.pdf')
-def page(h=3,w=7.05,**kwargs):
-    f,a=plt.subplots(figsize=(w,h),**kwargs)
-    f.subplots_adjust(left=.11,right=.96,top=.94,bottom=.30)
-    return f,a
-def save(i,title,note):
-    f=plt.gcf()
-    for ext in ['pdf','png']:
-        f.savefig(out/f'Fig{i:02}.{ext}',dpi=600,bbox_inches='tight',pad_inches=.05)
-    f.text(.5,.086,f'图 {i}　{title}',ha='center',size=9)
-    f.text(.5,.022,note,ha='center',size=7.5)
-    book.savefig(f)
-    plt.close(f)
-def edge(a,pos,uv,c=black,ls='-',lw=1):
-    a.plot(*zip(*(pos[u] for u in uv)),color=c,ls=ls,lw=lw,zorder=1)
-def node(a,xy,label,c=black,shape='o'):
-    a.scatter(*xy,s=147,marker=shape,color=c,zorder=3)
-    a.text(*xy,label,ha='center',va='center',color='white',size=7.3,zorder=4)
-def blank(a):
-    a.axis('off')
-    a.margins(.07,.12)
-
-# 拓扑图使用等距示意坐标，空间耦合图使用模型坐标
-b={i:(i,0) for i in range(1,19)}
-b.update({i:(i-17,1) for i in range(19,23)})
-b.update({i:(i-20,-1) for i in range(23,26)})
-b.update({i:(i-20,-1) for i in range(26,34)})
-f,a=page(2.65)
-for e in tree.edges:edge(a,b,e)
-for (u,v),y in zip(ties,[1.5,-.42,1.95,-1.55,-1.88]):
-    x1,y1=b[u];x2,y2=b[v]
-    a.plot([x1,x1,x2,x2],[y1,y,y,y2],'--',color=orange,zorder=0)
-for i,xy in b.items():node(a,xy,str(i),blue if i in n.KEY_BUSES else black,'s' if i==1 else 'o')
-blank(a)
-save(1,'IEEE 33 节点配电网拓扑','方形为电源，蓝色为重要负荷。实线为馈线，虚线为常开联络线。')
-r=dict(enumerate([(0,6),(4,6),(0,5),(1,5),(2,5),(4,5),(5,4),(4,4),(2,4),(2,3),(1,3),(0,3),(0,0),(1,2),(2,2),(4,3),(4,2),(5,3),(4,1),(4,0),(3,0),(3,1),(1,1),(1,0)],1))
-streets=roads.to_undirected()
-f,a=page(4.45,4.4)
-for e in streets.edges:edge(a,r,e)
-for i,xy in r.items():node(a,xy,i,blue)
-blank(a)
-save(2,'Sioux Falls 交通网络拓扑','24 个路口、38 对双向路段。图中距离不表示行驶时间。')
-f,axes=page(3.95,ncols=2)
-a,h=axes
-for i in range(1,9):
-    y=8-i
-    a.plot([0,1],[3.5,y],color=black)
-    node(a,(1,y),'C'+str(i),blue)
-    a.text(1.23,y,'、'.join('S'+str(j) for j in term.index[term.fixed_station==i]) or '—',va='center')
-node(a,(0,3.5),'G',black,'s')
-a.set_xlim(-.3,2.6)
-for e in n.mesh(t,n.SITES).edges:edge(h,r,e,green,'--')
-for i in n.SITES:node(h,r[i],i,green)
-node(h,r[11],'G',black,'s')
-for ax,title in zip(axes,['(a) 固定站及接入终端','(b) Mesh 候选链路']):
-    blank(ax);ax.set_title(title,size=8)
-save(3,'固定通信网络与 Mesh 候选部署位置','G 为网关，C 为固定站，S 为开关终端。右图数字为候选路口，虚线仅表示可建链。')
-f,a=page(4.6,subplot_kw={'projection':'3d'})
-f.subplots_adjust(bottom=.12,top=1)
-a.set_proj_type('ortho')
-def layer(pos,edges,z,c,marker='o'):
-    for u,v in edges:a.plot(*zip(pos[u],pos[v]),[z,z],color=c,lw=.85)
-    a.scatter(*zip(*pos.values()),z,s=10,color=c,marker=marker)
-layer(t,streets.edges,0,black)
-layer(p,tree.edges,1,blue)
-layer({i:t[i] for i in [11]+n.SITES},n.mesh(t,n.SITES).edges,2,green)
-for i,j in stations.iterrows():
-    x,y=p[int(j.bus)]
-    a.scatter(x,y,2,marker='s',color=orange,s=18)
-    a.plot([x,x],[y,y],[1,2],':',color=orange)
-for i in d.REPAIR:
-    v=lines.loc[i]
-    a.plot(*zip(t[int(v.access)],(v.fault_x_km,v.fault_y_km)),[0,1],ls='--',color='gray')
-for i,title in enumerate(['交通网','配电网','通信网']):a.text(-.95,0,i,title)
-a.set_box_aspect((4,5,5),zoom=1.13);a.view_init(20,-65);a.set_axis_off()
-save(4,'三网分层耦合拓扑','灰虚线为故障作业入口映射，橙点线为固定站供电依赖。通信层省略固定站回传线。')
-f,axes=page(3.45,ncols=3)
-for ax,title in zip(axes,['(a) 故障线路','(b) 受损道路','(c) 失效固定站']):
-    blank(ax);ax.set_title(title,size=8)
-    ax.set(xlim=(-.3,3.35),ylim=(-.3,5.3))
-    for e in streets.edges:edge(ax,t,e,'#c2c7cd',lw=.7)
-for i,l in lines.iloc[:32].iterrows():
-    edge(axes[0],p,(l.u,l.v),orange if i in d.REPAIR else blue,lw=2 if i in d.REPAIR else .7)
-    if i in d.REPAIR:node(axes[0],(l.fault_x_km,l.fault_y_km),i,orange)
-for e,(factor,_) in d.ROAD.items():edge(axes[1],t,e,orange if not factor else blue,'-' if not factor else '--',2)
-for i in {x for e in d.ROAD for x in e}:
-    axes[1].annotate(str(i),t[i],xytext=((-9,2) if i in [10,11,14,4,23,16] else (2,2)),textcoords='offset points',size=7)
-for i,v in stations.iterrows():node(axes[2],p[int(v.bus)],'C'+str(i),orange if i in d.BROKEN else black)
-save(5,'灾后初始故障分布','橙色表示线路故障、道路封闭或固定站失效。图 (b) 蓝色虚线表示通行时间加倍。')
+from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.ticker import MultipleLocator
-M=pd.read_csv(n.OUT/'summary.csv').set_index('policy')
-P=list(M.index)
-def read(s,k):return pd.read_csv(n.OUT/f'{s}_{k}.csv')
-def timeaxis(a):
-    a.set_xlim(0,640)
-    a.xaxis.set_major_locator(MultipleLocator(60))
-    a.set_xlabel('灾后时间 (min)')
+from network import OUT
+import disaster as d
+import numpy as np
+dest=Path(__file__).resolve().parent/'figures'
+dest.mkdir(exist_ok=True)
+mpl.rcParams.update({'font.size':8,'axes.spines.right':False,'axes.spines.top':False,'pdf.fonttype':42,'axes.labelcolor':'#1c3446','text.color':'#1c3446','axes.edgecolor':'#8196a4','xtick.color':'#385364','ytick.color':'#385364'})
+ink,red,green,blue,gold='#223b56','#b33936','#007869','#395eae','#ad6206'
+def get(f):
+    return pd.read_csv(OUT/(f+'.csv'))
+def finish(f,name):
+    for ext in ['pdf','png']:
+        f.savefig(dest/(name+'.'+ext),dpi=420,bbox_inches='tight',pad_inches=.05)
+    plt.close(f)
+def axis(a):
+    a.grid(axis='y',color='#dde4e8',lw=.6)
     a.set_axisbelow(True)
-    a.grid(axis='x',lw=.4,color='#ddd')
-f,axes=page(3.5,ncols=2,sharey=True)
-f.subplots_adjust(top=.81,bottom=.30,left=.1,right=.98,wspace=.10)
-for ax,limit,step in zip(axes,[160,600],[30,100]):
-    for i,s in enumerate(P):
-        x=read(s,'states')
-        x=x[x.Q.diff()!=0]
-        ax.step([*x.start,640],[*x.Q*100,100],where='post',ls=['-', '--','-.',':'][i],
-                marker='os^D'[i],markevery=list(range(len(x))),markersize=3.5,mfc='white',
-                label=s+[' 独立',' 电力—交通',' 电力—通信',' 三网'][i],color=colors[i],lw=1.25)
-    ax.set(xlim=(0,limit),ylim=(0,108),xlabel='灾后时间 (min)')
-    ax.xaxis.set_major_locator(MultipleLocator(step))
-    ax.grid(lw=.4,color='#ddd')
-    ax.set_axisbelow(True)
-axes[0].set_ylabel('加权供电水平 (%)')
-axes[0].set_title('(a) 前 160 min',size=8)
-axes[1].set_title('(b) 全部复电过程',size=8)
-f.legend(*axes[0].get_legend_handles_labels(),ncol=4,loc='upper center',frameon=False)
-save(6,'四种策略下的加权供电水平','供电水平按事件时刻阶跃变化。S1 与 S3 自第 257 分钟起重合，累计损失按完整 24 h 计算。')
-f,axes=page(6.55,nrows=4,sharex=True)
-f.subplots_adjust(hspace=.34,bottom=.17)
-for i,(a,s) in enumerate(zip(axes,P)):
-    y=read(s,'jobs')
-    keys=['E1','E2','R','C']
-    for j in y.itertuples():
-        k=keys.index(j.team)
-        a.barh(k,j.arrival-j.start,left=j.start,color='#d4d8de',height=.7)
-        wait=j.task.startswith('wait')
-        a.barh(k,j.end-j.arrival,left=j.arrival,height=.7,color='white' if wait else [blue,blue,black,green][k],
-               hatch='////' if wait else None,edgecolor=orange if wait else 'white',lw=.3)
-        if not wait and j.end-j.arrival>=43:
-            a.text((j.arrival+j.end)/2,k,j.task.removeprefix('R'),ha='center',va='center',size=7,color='white')
-    a.axvline(M.loc[s,'T100'],ls='--',color=orange,lw=1)
-    a.set_yticks(range(4),keys)
-    a.invert_yaxis()
-    timeaxis(a)
-    if i<3:a.set_xlabel('')
-    a.text(-.1,.48,s,transform=a.transAxes,weight='bold')
-axes[0].legend(handles=[Patch(color='#d4d8de',label='行驶'),Patch(facecolor='white',edgecolor=orange,hatch='////',label='等路'),
-    Patch(color=blue,label='电力'),Patch(color=black,label='清障'),Patch(color=green,label='通信')],loc='lower center',bbox_to_anchor=(.5,1),ncol=5,frameon=False)
-save(7,'四种策略下三类抢修队伍的调度甘特图','E1、E2 为电力队，R 为清障队，C 为通信队。竖虚线为全复电时刻，空白表示未派工。')
-f,a=page(3.25)
-f.subplots_adjust(left=.15,right=.97,bottom=.30,top=.84)
-x=read('S3','jobs')
-for y,u in enumerate([10,19]):
-    j=x[x.task=='+'+str(u)].iloc[0]
-    k=x[x.task=='-'+str(u)].iloc[0]
-    off=min(j.end+d.LIFE,k.arrival)
-    for start,end,c in [(j.arrival,j.end,blue),(j.end,off,green),(off,k.arrival,'#cdd3dc'),(k.arrival,k.end,orange)]:
-        a.barh(y,end-start,left=start,height=.55,color=c)
-    a.text((j.end+off)/2,y,f'{j.end}–{off} min',ha='center',va='center',color='white')
-    a.text((off+k.arrival)/2,y,str(k.arrival-off)+' min',ha='center',va='center',fontsize=7)
-start=int(x[x.task.str.startswith('+')].end.max())
-stop=int(min((x[x.task.str.startswith('+')].end+d.LIFE).min(),x[x.task.str.startswith('-')].arrival.min()))
-a.barh(2,stop-start,left=start,height=.55,color=black)
-a.text((start+stop)/2,2,f'{start}–{stop} min',ha='center',va='center',color='white')
-a.set_yticks(range(3),['T10 中继','T19 中继','双中继通道'])
-a.set_ylim(2.6,-.6)
-timeaxis(a)
-a.legend(handles=[Patch(color=c,label=l) for c,l in zip([blue,green,'#cdd3dc',orange,black],['安装','带电','耗尽待收','回收','通道可用'])],frameon=False,ncol=5,loc='lower center',bbox_to_anchor=(.5,1))
-save(8,'S3 中继供电、通道可用与回收时序','双中继通道指网关经 T10、T19 至终端 35 的无线链路。S1、S2、S4 均未投放中继。')
-# 按专业绘制候选任务的边际复电收益。正负值均保留。
-scores=read('S4','scores')
-jobs=read('S4','jobs')
-f,axes=page(4.2,ncols=3)
-f.subplots_adjust(left=.135,right=.98,bottom=.24,top=.92,wspace=.74)
-for ax,ks,title in zip(axes,[['E1','E2'],['R'],['C']],['(a) 电力','(b) 道路','(c) 通信']):
-    sub=scores[scores.team.isin(ks)]
-    labels=[]
-    for y,j in enumerate(sub.itertuples()):
-        chosen=((jobs.start==j.minute)&(jobs.team==j.team)&(jobs.task==j.task)).any()
-        labels.append(f'{j.minute} {j.team if len(ks)>1 else ""} {j.task}')
-        ax.hlines(y,0,j.I,color=blue,lw=.8)
-        ax.plot(j.I,y,'o' if chosen else 's',ms=4,mec=orange if chosen else black,
-                mfc=orange if chosen else 'white')
-    ax.set_yticks(range(len(labels)),labels,fontsize=7)
-    ax.invert_yaxis()
-    ax.set_title(title,fontsize=8)
-    ax.axvline(0,lw=.5,c='gray',zorder=0)
-    ax.set_xlabel('边际复电收益 (kW)')
-    ax.spines['left'].set_visible(False)
-    ax.tick_params(axis='y',length=0)
-save(9,'三网联合决策中各时刻的候选任务与边际复电收益','纵轴为派工时刻 (min) 及任务编号。实心圆为选中项，空心方块为未选项。各专业横轴尺度不同。')
-f,a=page(3.25)
-for i,s in enumerate(P):
-    for j,col in enumerate(['wait_E','wait_C']):
-        v=M.loc[s,col];y=i+j*.33
-        a.barh(y,v,height=.31,color=[blue,green][j],label=['电力队','通信队'][j] if not i else None)
-        a.text(v+2,y,str(v),va='center')
-a.set_yticks([i+.165 for i in range(4)],P);a.invert_yaxis()
-a.set_xlim(0,200);a.legend(frameon=False,loc='lower right')
-a.set_xlabel('受阻等待时间 (队·min)')
-save(10,'作业入口封闭引起的等待时间','仅统计任务已确定但道路不可达的等待。各队的等待分钟分别累计，不含行驶、施工及空闲。')
-f,a=page(3.35)
-for i,s in enumerate(P):
-    v,w=M.loc[s,['T90','T100']]
-    a.plot([v,w],[i,i],color=colors[i])
-    for u,sym,dx in [(v,'o',-23),(w,'s',23)]:
-        a.plot(u,i,sym,color=colors[i]);a.text(u+dx,i,str(int(u)),ha='center',va='center')
-a.set_yticks(range(4),P);a.set_ylim(3.6,-.6);timeaxis(a)
-save(11,'四种策略的阶段复电时刻','圆点和方块分别表示持续达到 90% 和 100% 加权供电水平的时刻。')
-f,a=page(3.4)
-for i,s in enumerate(P):
-    v=M.loc[s,'J']
-    a.barh(i,v,color=colors[i],height=.48)
-    a.text(v+180,i,f'{v:,.1f}',va='center')
-a.set_yticks(range(4),P);a.invert_yaxis()
-a.set_xlabel('加权累计失供电量 (kWh)');a.set_xlim(0,17300)
-save(12,'同一初始灾损下的加权累计失供电量','由完整 24 h 内未恢复的加权负荷逐段积分得到。横轴从零开始。')
-book.close()
+f,axs=plt.subplots(1,3,figsize=(7.1,2.65))
+roads=get('road_nodes').set_index('Node')
+buses=get('power_buses').set_index('bus')
+def pt(r,i):
+    return r.at[i,'x_km'],r.at[i,'y_km']
+def edge(a,r,u,v,color,lw=.75,style='-'):
+    a.plot(*zip(pt(r,u),pt(r,v)),color=color,lw=lw,ls=style,zorder=1)
+for a,title in zip(axs,['(a)  Road access','(b)  Feeder','(c)  Communication']):
+    a.set_title(title,fontsize=9,fontweight='bold')
+    a.set_aspect('equal');a.axis('off')
+    a.set_xlim(-.35,roads.x_km.max()+.4);a.set_ylim(-.35,5.35)
+a=axs[0]
+for j in get('road_edges').itertuples():
+    if j.u<j.v:
+        status=d.ROAD.get((j.u,j.v),(1,))[0]
+        edge(a,roads,j.u,j.v,{0:red,1:'#9cabb5',2:gold}[status],1.6 if status!=1 else .8,'--' if status==0 else '-')
+a.scatter(roads.x_km,roads.y_km,s=10,color=ink)
+a.annotate('14',pt(roads,14),xytext=(-12,1),textcoords='offset points')
+a=axs[1]
+for j in get('power_lines').itertuples():
+    edge(a,buses,j.u,j.v,ink if j.closed else '#8295ab',.8,'-' if j.closed else ':')
+    if j.line in d.REPAIR:a.scatter(j.fault_x_km,j.fault_y_km,marker='x',color=red,zorder=5,s=28,lw=1.4)
+a.scatter(buses.x_km,buses.y_km,color=ink,s=8)
+b=buses[buses.important]
+a.scatter(b.x_km,b.y_km,s=30,marker='s',color=gold,zorder=3)
+a=axs[2]
+for j in get('candidate_edges').itertuples():edge(a,roads,j.source,j.target,'#c1ccd2')
+for j in get('stations').itertuples():
+    a.scatter(j.x_km,j.y_km,color=red if j.station in d.BROKEN else ink,marker='s',s=22)
+sites=get('mesh_sites')
+a.scatter(sites.x_km,sites.y_km,facecolor='white',edgecolor=green,s=15,zorder=3)
+jobs=get('S4_jobs')
+first=get('S4_closures').iloc[0]
+target=int(first.closed_line)
+assert first['mode']=='remote'
+jobs=jobs[jobs.end<=first.minute]
+path=[int(sites[sites.role=='gateway'].road.iloc[0])]+[int(t[1:]) for t in jobs.task if t.startswith('+')]
+for u,v in zip(path,path[1:]):edge(a,roads,u,v,green,2)
+for u,label,off in zip(path,['G']+list(map(str,path[1:])),[(-12,0),(3,4),(4,1)]):
+    a.annotate(label,pt(roads,u),xytext=off,textcoords='offset points',weight='bold')
+z=get('terminals').set_index('switch_line')
+edgepoints=[pt(roads,path[-1]),pt(z,target)]
+a.plot(*zip(*edgepoints),color=green,lw=2)
+a.annotate('S'+str(target),pt(z,target),xytext=(4,-5),textcoords='offset points')
+f.subplots_adjust(wspace=.1,left=.01,right=.99,bottom=.18,top=.91)
+f.legend(handles=[Line2D([],[],ls='--',color=red,label='Blocked'),Line2D([],[],color=gold,label='Slowed'),Line2D([],[],ls='',marker='x',color=red,label='Fault'),Patch(color=gold,label='Priority bus'),Patch(color=red,label='Failed station'),Line2D([],[],color=green,label='Relay path')],loc='lower center',ncol=6,frameon=False,fontsize=7,columnspacing=1)
+finish(f,'01_system')
+f,a=plt.subplots(figsize=(3.45,2.35))
+for code,color,style in zip(['S1','S2','S3','S4'],[ink,gold,blue,green],['--',':','-.','-']):
+    q=get(code+'_states')
+    x=np.r_[q.start,q.end.iloc[-1]];v=np.r_[q.Q,q.Q.iloc[-1]]*100
+    a.step(x,v,where='post',label=code,color=color,ls=style,lw=1.5)
+    a.scatter(q.start[q.Q.diff()>0],q.Q[q.Q.diff()>0]*100,s=8,color=color,zorder=3)
+    assert abs(q.end[q.Q<1].max()-get('summary').set_index('policy').at[code,'T100'])<1e-6
+a.set(xlim=(0,600),ylim=(20,104),xticks=range(0,601,100),xlabel='Time after disruption (min)',ylabel='Weighted load served (%)')
+a.legend(loc='lower right',ncol=2,frameon=False);axis(a)
+finish(f,'02_restoration')
+jobs=get('S4_jobs')
+limit=int(get('summary').set_index('policy').at['S4','T100'])
+f,a=plt.subplots(figsize=(3.55,2.05))
+for i,k in enumerate(['C','R','E2','E1']):
+    for j in jobs[jobs.team==k].itertuples():
+        if j.start>=limit:continue
+        a.barh(i,j.arrival-j.start,left=j.start,height=.54,color='#ccdae2')
+        a.barh(i,j.end-j.arrival,left=j.arrival,height=.54,color=[green,gold,blue,ink][i])
+        text=j.task.replace('R','')
+        a.text((j.arrival+j.end)/2,i,text,fontsize=5.3 if j.end-j.arrival<=15 else 6.1,ha='center',va='center',color='white')
+a.axvline(limit,ls='--',color=red,lw=.8)
+a.set(yticks=range(4),yticklabels=['C','R','E2','E1'],xlim=(0,270),xticks=[0,50,100,150,limit,260],xlabel='Time after disruption (min)')
+finish(f,'03_dispatch')
+s=get('sensitivity').pivot(index='minutes',columns='budget',values='J')
+f,a=plt.subplots(figsize=(3.42,2.05))
+diff=s[0]-s[4]
+a.bar(range(len(s)),diff,color=[green if v>=0 else red for v in diff],width=.62)
+for i,v in enumerate(diff):
+    a.text(i,v+(20 if v>=0 else -20),f'{v:+.1f}' if v else '0',ha='center',va='bottom' if v>=0 else 'top',fontsize=7)
+a.axhline(0,color=ink,lw=.7)
+a.set(xticks=range(len(s)),xticklabels=s.index,ylim=(-760,500),xlabel='C4 repair duration (min)',ylabel='Reduction in J (weighted kWh)')
+axis(a);finish(f,'04_sensitivity')

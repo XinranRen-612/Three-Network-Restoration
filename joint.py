@@ -3,13 +3,13 @@ from itertools import product
 import strategy as m
 import disaster as d
 
-WIDTH, DEPTH = 3, 2
+
 
 def full(s):
     return m.kw(m.check(s['closed'])[0]) == m.W
 
 def reference(s, rule, forced=None):
-    """强制一项后按原联合预案补齐其余空闲队伍。"""
+    """强制一项后按参考规则补齐其余空闲队伍。"""
     x=m.copy_state(s)
     plan=dict(forced or {})
     m.assign(x,plan)
@@ -44,7 +44,7 @@ def candidates(s,rule,orders,label,log):
             continue
         scores=[]
         for j in m.options(s,k):
-            # 保留专业分区；中继仅在 S35 存在需求时按 10、19 顺序建设。
+            # 中继只保留通信参考规则给出的下一站。
             if j[0]=='E' and j[1] not in orders[k]:
                 continue
             if j[0] in ('+','-') and j!=ref.get(k):
@@ -70,17 +70,7 @@ def candidates(s,rule,orders,label,log):
             yield {q:j for q,j in ref.items() if q!=k}
 
 def search(s,rule,orders,label,log):
-    """保留累计损失最小的三条路径，损失相同时优先更早全部复电。"""
-    nodes=[(s,None)]
-    for depth in range(DEPTH):
-        pool=[]
-        for state,first in nodes:
-            if state['now']>=d.T or full(state):
-                pool.append((forecast(state,rule),state,first))
-                continue
-            for plan in candidates(state,rule,orders,label,log if depth==0 else None):
-                x=step(state,plan)
-                pool.append((forecast(x,rule),x,plan if first is None else first))
-        pool.sort(key=lambda row:row[0])
-        nodes=[(x,first) for _,x,first in pool[:WIDTH]]
-    return nodes[0][1]
+    """只比较当前派工。此后按相同参考规则模拟，损失相同则优先早复电。"""
+    def evaluate(plan):
+        return forecast(step(s,plan),rule)
+    return min(candidates(s,rule,orders,label,log),key=evaluate)

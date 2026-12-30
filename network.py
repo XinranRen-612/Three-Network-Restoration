@@ -146,7 +146,7 @@ def main():
         assert b in (edge.from_bus+1,edge.to_bus+1)
     for name in ["power_buses","power_lines","stations"]:
         assert set(pd.read_csv(OUT/(name+".csv")).access)<=set(t)
-    print("三网基础数据检查通过，所有对照固定使用4台便携中继。")
+    print("三网基础数据检查通过，基准库存4台，工时实验另设零台对照。")
 
 if __name__=="__main__":
     main()

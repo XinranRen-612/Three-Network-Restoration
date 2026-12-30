@@ -1,4 +1,4 @@
-"""5.4 共用仿真器。分钟计时，功率 kW，所有策略使用相同任务与电气检查。"""
+"""共用仿真器。分钟计时，功率 kW，所有策略使用相同任务与电气检查。"""
 from functools import lru_cache
 from math import hypot
 import networkx as nx
@@ -76,7 +76,7 @@ def spare(s):
 
 @lru_cache(None)
 def gains(closed,faults):
-    """只保留可安全合闸且能立即送电的支路，不主动解环。"""
+    """只保留满足仿真约束可合闸且能立即送电的支路，不主动解环。"""
     live=check(closed)[0]
     result={}
     for i in sorted((TIES|set(d.REPAIR))-closed-faults):

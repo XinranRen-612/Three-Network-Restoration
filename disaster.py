@@ -1,4 +1,4 @@
-"""5.2 共同参数与原场景。编号沿用 network.py，时间一律为分钟。"""
+"""共同参数与原场景。编号沿用 network.py，时间一律为分钟。"""
 from network import OUT,save
 import pandas as pd
 
@@ -15,3 +15,4 @@ LIFE = 480                  # 中继电池，恒功率下用剩余分钟表示
 INSTALL, REMOVE = 15,10
 REMOTE, MANUAL = 5,15
 BASE = {"E1":11,"E2":10,"R":11,"C":10}
+ORDER={'E1':[6,13,16],'E2':[27,23],'C':[3,4,5]}
